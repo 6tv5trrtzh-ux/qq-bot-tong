@@ -1,13 +1,12 @@
 """
 本地 QQ 机器人 - 集成童锦程 Skill
-用童锦程的思维方式处理消息
+用 aiohttp 实现，支持 Railway 部署
 """
 
 import os
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from aiohttp import web
 import json
 from dotenv import load_dotenv
-import subprocess
 from datetime import datetime
 
 load_dotenv()
@@ -42,29 +41,8 @@ class TongJinchengBot:
         self.name = "深情祖师爷"
         self.aliases = ["童锦程", "景辰", "深情祖师爷"]
     
-    def is_triggered(self, text: str) -> bool:
-        """检查是否触发童锦程模式"""
-        triggers = ["童锦程", "深情祖师爷", "用童锦程的方式", "从童锦程视角", "景辰怎么看"]
-        return any(trigger in text for trigger in triggers)
-    
-    def classify_question(self, text: str) -> str:
-        """分类问题类型"""
-        love_keywords = ["喜欢", "女孩", "女朋友", "男朋友", "恋爱", "感情", "追", "表白"]
-        relationship_keywords = ["关系", "朋友", "闺蜜", "同事", "家人"]
-        growth_keywords = ["迷茫", "困惑", "该怎么", "应该", "建议"]
-        
-        if any(kw in text for kw in love_keywords):
-            return "love"
-        elif any(kw in text for kw in relationship_keywords):
-            return "relationship"
-        elif any(kw in text for kw in growth_keywords):
-            return "growth"
-        return "general"
-    
     def generate_response(self, text: str) -> str:
         """生成童锦程风格的回复"""
-        
-        qtype = self.classify_question(text)
         
         # 基础认可
         response = f"兄弟，我来帮你分析一下：\n\n"
@@ -121,247 +99,213 @@ class TongJinchengBot:
         
         return response
 
-class QQBotHandler(BaseHTTPRequestHandler):
-    """处理 QQ 机器人的 HTTP 请求"""
-    
-    bot = TongJinchengBot()
-    
-    def do_POST(self):
-        """处理 POST 请求"""
-        content_length = int(self.headers.get('Content-Length', 0))
-        body = self.rfile.read(content_length).decode('utf-8')
+async def handle_message(request):
+    """处理 POST 消息"""
+    try:
+        data = await request.json()
+        message = data.get('text', '')
         
-        try:
-            data = json.loads(body) if body else {}
-            
-            if self.path == '/message':
-                message = data.get('text', '')
-                
-                # 检查是否触发童锦程模式
-                if self.bot.is_triggered(message) or True:  # 默认启用
-                    response = self.bot.generate_response(message)
-                else:
-                    response = f"收到消息: {message}\n\n已处理 ✓"
-                
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    'code': 0,
-                    'message': 'success',
-                    'data': {'reply': response}
-                }, ensure_ascii=False).encode('utf-8'))
-            else:
-                self.send_response(404)
-                self.end_headers()
-                
-        except Exception as e:
-            self.send_response(500)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({
-                'code': -1,
-                'message': str(e)
-            }).encode())
-    
-    def do_GET(self):
-        """处理 GET 请求"""
-        if self.path == '/':
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.end_headers()
-            
-            html = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta charset="utf-8">
-                <title>童锦程 AI 助手</title>
-                <style>
-                    * { margin: 0; padding: 0; box-sizing: border-box; }
-                    body { 
-                        font-family: 'PingFang SC', Arial, sans-serif;
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        min-height: 100vh;
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                    }
-                    .container {
-                        background: white;
-                        border-radius: 12px;
-                        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-                        width: 90%;
-                        max-width: 600px;
-                        padding: 30px;
-                    }
-                    .header {
-                        text-align: center;
-                        margin-bottom: 30px;
-                    }
-                    .header h1 {
-                        color: #333;
-                        font-size: 28px;
-                        margin-bottom: 10px;
-                    }
-                    .header p {
-                        color: #999;
-                        font-size: 14px;
-                    }
-                    .input-group {
-                        margin-bottom: 15px;
-                    }
-                    textarea {
-                        width: 100%;
-                        padding: 12px;
-                        border: 2px solid #e0e0e0;
-                        border-radius: 8px;
-                        font-size: 14px;
-                        font-family: inherit;
-                        resize: vertical;
-                        min-height: 100px;
-                        transition: border-color 0.3s;
-                    }
-                    textarea:focus {
-                        outline: none;
-                        border-color: #667eea;
-                    }
-                    button {
-                        width: 100%;
-                        padding: 12px;
-                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                        color: white;
-                        border: none;
-                        border-radius: 8px;
-                        font-size: 16px;
-                        cursor: pointer;
-                        transition: transform 0.2s;
-                    }
-                    button:hover {
-                        transform: translateY(-2px);
-                    }
-                    button:active {
-                        transform: translateY(0);
-                    }
-                    #response {
-                        margin-top: 30px;
-                        padding: 20px;
-                        background: #f5f5f5;
-                        border-left: 4px solid #667eea;
-                        border-radius: 4px;
-                        white-space: pre-wrap;
-                        line-height: 1.8;
-                        color: #333;
-                        display: none;
-                        max-height: 400px;
-                        overflow-y: auto;
-                    }
-                    #response.show {
-                        display: block;
-                    }
-                    .loading {
-                        text-align: center;
-                        color: #999;
-                        font-size: 14px;
-                    }
-                </style>
-            </head>
-            <body>
-                <div class="container">
-                    <div class="header">
-                        <h1>🎙️ 童锦程 AI 助手</h1>
-                        <p>深情祖师爷 | 人性洞察 | 恋爱建议</p>
-                    </div>
-                    
-                    <div class="input-group">
-                        <textarea id="message" placeholder="告诉我你的困惑或问题...&#10;例如：我喜欢一个女孩，她对我时好时坏，我不知道她喜不喜欢我。"></textarea>
-                    </div>
-                    
-                    <button onclick="sendMessage()">💬 分析一下</button>
-                    
-                    <div id="response"></div>
-                </div>
-                
-                <script>
-                function sendMessage() {
-                    const msg = document.getElementById('message').value;
-                    if (!msg.trim()) {
-                        alert('请输入问题');
-                        return;
-                    }
-                    
-                    const responseDiv = document.getElementById('response');
-                    responseDiv.innerHTML = '<div class="loading">⏳ 认真思考中...</div>';
-                    responseDiv.classList.add('show');
-                    
-                    fetch('/message', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ text: msg })
-                    })
-                    .then(r => r.json())
-                    .then(data => {
-                        responseDiv.innerHTML = data.data.reply;
-                    })
-                    .catch(err => {
-                        responseDiv.innerHTML = '❌ 出错了: ' + err;
-                    });
-                }
-                
-                document.getElementById('message').onkeypress = function(e) {
-                    if (e.ctrlKey && e.key === 'Enter') sendMessage();
-                }
-                </script>
-            </body>
-            </html>
-            """
-            self.wfile.write(html.encode('utf-8'))
-            
-        elif self.path == '/status':
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            
-            status = {
-                'status': 'online',
-                'bot': '童锦程 AI 助手',
-                'mode': 'tong-jincheng-perspective',
-                'timestamp': datetime.now().isoformat()
-            }
-            self.wfile.write(json.dumps(status, ensure_ascii=False).encode('utf-8'))
-        else:
-            self.send_response(404)
-            self.end_headers()
-    
-    def log_message(self, format, *args):
-        """简化日志输出"""
-        pass
+        bot = TongJinchengBot()
+        response = bot.generate_response(message)
+        
+        return web.json_response({
+            'code': 0,
+            'message': 'success',
+            'data': {'reply': response}
+        })
+    except Exception as e:
+        return web.json_response({
+            'code': -1,
+            'message': str(e)
+        }, status=500)
 
-def main():
-    """启动本地服务器"""
-    port = 8888
-    server = HTTPServer(('localhost', port), QQBotHandler)
+async def handle_status(request):
+    """处理状态查询"""
+    return web.json_response({
+        'status': 'online',
+        'bot': '童锦程 AI 助手',
+        'mode': 'tong-jincheng-perspective',
+        'timestamp': datetime.now().isoformat()
+    })
+
+async def handle_index(request):
+    """处理主页"""
+    html = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="utf-8">
+        <title>童锦程 AI 助手</title>
+        <style>
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body { 
+                font-family: 'PingFang SC', Arial, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .container {
+                background: white;
+                border-radius: 12px;
+                box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                width: 90%;
+                max-width: 600px;
+                padding: 30px;
+            }
+            .header {
+                text-align: center;
+                margin-bottom: 30px;
+            }
+            .header h1 {
+                color: #333;
+                font-size: 28px;
+                margin-bottom: 10px;
+            }
+            .header p {
+                color: #999;
+                font-size: 14px;
+            }
+            .input-group {
+                margin-bottom: 15px;
+            }
+            textarea {
+                width: 100%;
+                padding: 12px;
+                border: 2px solid #e0e0e0;
+                border-radius: 8px;
+                font-size: 14px;
+                font-family: inherit;
+                resize: vertical;
+                min-height: 100px;
+                transition: border-color 0.3s;
+            }
+            textarea:focus {
+                outline: none;
+                border-color: #667eea;
+            }
+            button {
+                width: 100%;
+                padding: 12px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                border: none;
+                border-radius: 8px;
+                font-size: 16px;
+                cursor: pointer;
+                transition: transform 0.2s;
+            }
+            button:hover {
+                transform: translateY(-2px);
+            }
+            button:active {
+                transform: translateY(0);
+            }
+            #response {
+                margin-top: 30px;
+                padding: 20px;
+                background: #f5f5f5;
+                border-left: 4px solid #667eea;
+                border-radius: 4px;
+                white-space: pre-wrap;
+                line-height: 1.8;
+                color: #333;
+                display: none;
+                max-height: 400px;
+                overflow-y: auto;
+            }
+            #response.show {
+                display: block;
+            }
+            .loading {
+                text-align: center;
+                color: #999;
+                font-size: 14px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>🎙️ 童锦程 AI 助手</h1>
+                <p>深情祖师爷 | 人性洞察 | 恋爱建议</p>
+            </div>
+            
+            <div class="input-group">
+                <textarea id="message" placeholder="告诉我你的困惑或问题...&#10;例如：我喜欢一个女孩，她对我时好时坏，我不知道她喜不喜欢我。"></textarea>
+            </div>
+            
+            <button onclick="sendMessage()">💬 分析一下</button>
+            
+            <div id="response"></div>
+        </div>
+        
+        <script>
+        function sendMessage() {
+            const msg = document.getElementById('message').value;
+            if (!msg.trim()) {
+                alert('请输入问题');
+                return;
+            }
+            
+            const responseDiv = document.getElementById('response');
+            responseDiv.innerHTML = '<div class="loading">⏳ 认真思考中...</div>';
+            responseDiv.classList.add('show');
+            
+            fetch('/message', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: msg })
+            })
+            .then(r => r.json())
+            .then(data => {
+                responseDiv.innerHTML = data.data.reply;
+            })
+            .catch(err => {
+                responseDiv.innerHTML = '❌ 出错了: ' + err;
+            });
+        }
+        
+        document.getElementById('message').onkeypress = function(e) {
+            if (e.ctrlKey && e.key === 'Enter') sendMessage();
+        }
+        </script>
+    </body>
+    </html>
+    """
+    return web.Response(text=html, content_type='text/html; charset=utf-8')
+
+async def main():
+    """启动服务器"""
+    app = web.Application()
+    app.router.add_post('/message', handle_message)
+    app.router.add_get('/status', handle_status)
+    app.router.add_get('/', handle_index)
+    
+    port = int(os.getenv('PORT', 8888))
+    
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, '0.0.0.0', port)
+    await site.start()
     
     print("╔════════════════════════════════════════╗")
     print("║    童锦程 AI 助手 - 本地服务器       ║")
     print("╚════════════════════════════════════════╝\n")
     print(f"✓ 服务器已启动")
-    print(f"  地址: http://localhost:{port}")
+    print(f"  地址: http://0.0.0.0:{port}")
     print(f"\n  功能:")
     print(f"    • 网页界面: http://localhost:{port}/")
     print(f"    • API 端点: POST http://localhost:{port}/message")
     print(f"    • 状态查询: http://localhost:{port}/status")
-    print(f"\n  特点:")
-    print(f"    • 童锦程风格的回复")
-    print(f"    • 5个核心心智模型")
-    print(f"    • 9条决策启发式")
-    print(f"    • 真诚不讲鸡汤")
     print(f"\n  按 Ctrl+C 停止服务器\n")
     
     try:
-        server.serve_forever()
+        await (lambda: __import__('asyncio').sleep(float('inf')))()
     except KeyboardInterrupt:
         print("\n✓ 服务器已停止")
+        await runner.cleanup()
 
 if __name__ == '__main__':
-    main()
+    __import__('asyncio').run(main())

@@ -259,7 +259,7 @@ async def main():
     runner = web.AppRunner(app)
     await runner.setup()
     
-    port = 9999
+    port = int(os.getenv('PORT', 9999))
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
     
